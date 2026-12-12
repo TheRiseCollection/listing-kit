@@ -1,6 +1,10 @@
+<img src="https://raw.githubusercontent.com/TheRiseCollection/listing-kit/main/assets/social-preview.png" alt="listing-kit: one store.json for App Store and Google Play listings, checked before the stores see it">
+
 # listing-kit
 
-One `store.json` for your App Store and Google Play listings, checked before the stores see it.
+**One store.json for your App Store and Google Play listings, checked before the stores see it.**
+
+Your app name, subtitle, description, keywords, release notes and screenshots, for every language, live in one file in your repo. listing-kit checks that file against each store's limits, shows where it differs from what the stores show now, and pushes only what changed.
 
 ```
 npx listing-kit check --update     # offline: would either store reject this?
