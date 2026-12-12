@@ -1,7 +1,7 @@
 {
   "name": "listing-kit",
-  "version": "0.2.0",
-  "description": "One store.json for your App Store and Google Play listings, checked before the stores see it.",
+  "version": "0.2.1",
+  "description": "One store.json for App Store and Google Play listings, checked before the stores see it.",
   "type": "module",
   "bin": {
     "listing-kit": "cli.mjs"
