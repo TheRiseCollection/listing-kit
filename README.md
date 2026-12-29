@@ -59,6 +59,7 @@ file and the live stores disagree. `push` changes only what differs.
 
 One locale entry can feed several store locales: Spanish for both `es-ES` and `es-MX` on the App
 Store, and `es-ES` and `es-419` on Play. `overrides.<store>.<field>` replaces a field for one store only.
+A field you leave out is left as it is in the store; set it to `""` to clear it.
 
 ## Commands
 
@@ -71,7 +72,8 @@ Store, and `es-ES` and `es-419` on Play. `overrides.<store>.<field>` replaces a 
 
 Warnings flag what the stores tolerate but you probably don't want.
 
-**`diff [--ios|--android] [-v]`** is read-only and exits 1 if anything differs. On Play it opens an
+**`diff [--ios|--android] [-v]`** is read-only and exits 1 if anything differs, or 2 if no store was read
+(no credentials, or no app id in `store.json`). On Play it opens an
 edit to read and then deletes it, so nothing is ever committed.
 
 **`push [--ios|--android] --yes`** writes only what differs. Without `--yes` it does exactly what
@@ -80,10 +82,12 @@ edit to read and then deletes it, so nothing is ever committed.
 - On a version that's already live, it only changes promotional text, the one field Apple lets you edit there.
 - It never sends release notes on a first version (Apple rejects them).
 - It runs `check` first and stops on any error.
+- It exits 2 when nothing was pushed: no store was read, or all that differs needs a new version.
 
 Screenshots are handled like this:
 - **App Store:** a set is replaced only when its md5 list differs, in the primary locale and in any
   locale that already has its own set. Other locales keep falling back to the primary.
+  Old screenshots are deleted after the new ones are uploaded; a full set (10) makes room one at a time.
 - **Play:** the default language's images (screenshots, icon, feature graphic) are replaced per type
   when the sha256 list differs.
 

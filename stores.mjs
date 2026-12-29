@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { field, ASC_SHOT_TYPES, PLAY_SHOT_TYPES } from "./rules.mjs";
+import { field, hasField, MAX_SHOTS, ASC_SHOT_TYPES, PLAY_SHOT_TYPES } from "./rules.mjs";
 
 const b64u = (x) => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).toString("base64url");
 const home = (p) => p.replace(/^~/, os.homedir());
@@ -56,14 +56,16 @@ export async function play(serviceAccountFile, pkg) {
 // ------------------------------------------------------------------ App Store ----
 // A version in these states can take any edit; READY_FOR_SALE only takes promotional text; anything else (in review) takes none.
 const ASC_EDITABLE = new Set(["PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"]);
+export const shotsEditable = (live) => ASC_EDITABLE.has(live.state);
 const ASC_VERSION_FIELDS = { description: "description", keywords: "keywords", promotional_text: "promotionalText", whats_new: "whatsNew" };
 const ASC_INFO_FIELDS = { name: "name", subtitle: "subtitle" };
 
 export async function readAsc(c, bundleId) {
   const app = (await c.get(`/v1/apps?filter[bundleId]=${bundleId}`)).data[0];
   if (!app) throw new Error(`no App Store Connect app for ${bundleId}`);
-  const versions = (await c.get(`/v1/apps/${app.id}/appStoreVersions?limit=10`)).data;
-  const ver = versions[0]; const state = ver.attributes.appStoreState;
+  const versions = (await c.get(`/v1/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=10`)).data;   // not a Mac or TV version
+  const ver = versions[0]; if (!ver) throw new Error(`no iOS version for ${bundleId}`);
+  const state = ver.attributes.appStoreState;
   const infos = (await c.get(`/v1/apps/${app.id}/appInfos`)).data;
   const editInfo = infos.find(i => !["READY_FOR_SALE", "READY_FOR_DISTRIBUTION"].includes(i.attributes.appStoreState || i.attributes.state));
   const info = editInfo || infos[0];
@@ -89,10 +91,10 @@ export function planAsc(store, live) {
     const l = live.locales[code] || {}; const vAttrs = {}; const iAttrs = {}; const was = {};
     for (const [k, api] of Object.entries(ASC_VERSION_FIELDS)) {
       if (k === "whats_new" && live.firstVersion) continue;   // Apple rejects release notes on a first version
-      if (norm(field(loc, "asc", k)) !== norm(l[k])) { vAttrs[api] = field(loc, "asc", k); was[api] = l[k]; }
+      if (hasField(loc, "asc", k) && norm(field(loc, "asc", k)) !== norm(l[k])) { vAttrs[api] = field(loc, "asc", k); was[api] = l[k]; }
     }
     for (const [api, v] of Object.entries(urls)) { const k = api === "supportUrl" ? "support" : "marketing"; if (v && norm(v) !== norm(l[k])) { vAttrs[api] = v; was[api] = l[k]; } }
-    for (const [k, api] of Object.entries(ASC_INFO_FIELDS)) if (norm(field(loc, "asc", k)) !== norm(l[k])) { iAttrs[api] = field(loc, "asc", k); was[api] = l[k]; }
+    for (const [k, api] of Object.entries(ASC_INFO_FIELDS)) if (hasField(loc, "asc", k) && norm(field(loc, "asc", k)) !== norm(l[k])) { iAttrs[api] = field(loc, "asc", k); was[api] = l[k]; }
     if (store.urls.privacy && norm(store.urls.privacy) !== norm(l.privacy)) { iAttrs.privacyPolicyUrl = store.urls.privacy; was.privacyPolicyUrl = l.privacy; }
     if (liveOnly) {   // only promotional text can change on a live version
       for (const k of Object.keys(vAttrs)) if (k !== "promotionalText") { skipped.push(`${code} ${k}`); delete vAttrs[k]; }
@@ -110,10 +112,11 @@ export function planAsc(store, live) {
   return { ops, skipped };
 }
 
-/** Screenshot sets that differ (by md5, in order) from the folders, for every ASC locale. Replaces a whole set when anything differs. */
+/** Screenshot sets that differ (by md5, in order) from the folders, for every ASC locale. Replaces a whole set when anything differs:
+ *  each old screenshot goes only after a new one is up, or to make room when the set is full. */
 export async function planAscShots(c, store, live, shotsDir) {
   const ops = [];
-  if (!ASC_EDITABLE.has(live.state)) return ops;
+  if (!shotsEditable(live)) return ops;
   const local = Object.entries(ASC_SHOT_TYPES).map(([dir, type]) => {
     const d = path.join(shotsDir, dir); if (!fs.existsSync(d)) return null;
     const files = fs.readdirSync(d).filter(f => f.endsWith(".png")).sort().map(f => ({ name: f, data: fs.readFileSync(path.join(d, f)) }));
@@ -131,13 +134,18 @@ export async function planAscShots(c, store, live, shotsDir) {
       ops.push({ code, what: `${type} ${files.length} screenshots`, run: async (c) => {
         let setId = set?.id;
         if (!setId) setId = (await c.call("POST", "/v1/appScreenshotSets", { data: { type: "appScreenshotSets", attributes: { screenshotDisplayType: type }, relationships: { appStoreVersionLocalization: { data: { type: "appStoreVersionLocalizations", id: vid } } } } })).data.id;
-        for (const h of have) await c.call("DELETE", `/v1/appScreenshots/${h.id}`);
-        for (const f of files) {
+        const old = [...have]; const drop = (id) => c.call("DELETE", `/v1/appScreenshots/${id}`);
+        // ponytail: "up" means Apple took the bytes and checksum; its later image processing is not waited for.
+        for (const [i, f] of files.entries()) {
+          if (old.length + i >= MAX_SHOTS.ios) await drop(old.shift().id);
           const shot = (await c.call("POST", "/v1/appScreenshots", { data: { type: "appScreenshots", attributes: { fileName: f.name, fileSize: f.data.length }, relationships: { appScreenshotSet: { data: { type: "appScreenshotSets", id: setId } } } } })).data;
-          for (const op of shot.attributes.uploadOperations)
-            await req(op.method, op.url, { headers: Object.fromEntries(op.requestHeaders.map(h => [h.name, h.value])), body: f.data.subarray(op.offset, op.offset + op.length) });
-          await c.call("PATCH", `/v1/appScreenshots/${shot.id}`, { data: { type: "appScreenshots", id: shot.id, attributes: { uploaded: true, sourceFileChecksum: md5(f.data) } } });
+          try {
+            for (const op of shot.attributes.uploadOperations)
+              await req(op.method, op.url, { headers: Object.fromEntries(op.requestHeaders.map(h => [h.name, h.value])), body: f.data.subarray(op.offset, op.offset + op.length) });
+            await c.call("PATCH", `/v1/appScreenshots/${shot.id}`, { data: { type: "appScreenshots", id: shot.id, attributes: { uploaded: true, sourceFileChecksum: md5(f.data) } } });
+          } catch (e) { await drop(shot.id).catch(() => {}); throw e; }   // no half-uploaded screenshot left in the set
         }
+        for (const h of old) await drop(h.id);
       } });
     }
   }
@@ -155,14 +163,16 @@ export async function readPlay(p) {
   return { edit, version: rel ? `${rel.name} ${rel.status}` : "no production release", locales };
 }
 
+const PLAY_FIELDS = { name: "title", short_description: "shortDescription", description: "fullDescription" };
 /** Listing text per locale. Release notes are not pushed here: on Play they belong to a release (see playNotes). */
 export function planPlay(store, live) {
   const ops = [];
   for (const loc of store.locales) for (const code of loc.play || []) {
     const l = live.locales[code] || {};
-    const diff = ["name", "short_description", "description"].filter(k => norm(field(loc, "play", k)) !== norm(l[k]));
-    if (diff.length) ops.push({ code, what: diff.join(", "), details: diff.map(k => detail(k, l[k], field(loc, "play", k))), run: (p) => p.call("PUT", `/edits/${live.edit}/listings/${code}`,
-      { language: code, title: field(loc, "play", "name"), shortDescription: field(loc, "play", "short_description"), fullDescription: field(loc, "play", "description") }) });
+    const diff = Object.keys(PLAY_FIELDS).filter(k => hasField(loc, "play", k) && norm(field(loc, "play", k)) !== norm(l[k]));
+    // PATCH keeps what is not sent (the video too); PUT is only for a language with no listing yet
+    if (diff.length) ops.push({ code, what: diff.join(", "), details: diff.map(k => detail(k, l[k], field(loc, "play", k))), run: (p) =>
+      p.call(l.name === undefined ? "PUT" : "PATCH", `/edits/${live.edit}/listings/${code}`, { language: code, ...Object.fromEntries(diff.map(k => [PLAY_FIELDS[k], field(loc, "play", k)])) }) });
   }
   return ops;
 }
