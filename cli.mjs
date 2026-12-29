@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { check } from "./rules.mjs";
-import { creds, asc, play, readAsc, planAsc, planAscShots, readPlay, planPlay, planPlayShots } from "./stores.mjs";
+import { creds, asc, play, readAsc, planAsc, planAscShots, shotsEditable, readPlay, planPlay, planPlayShots } from "./stores.mjs";
 import { shots } from "./shots.mjs";
 
 const argv = process.argv.slice(2); const cmd = argv[0];
@@ -28,13 +28,13 @@ function load() {
 
 async function sync(write) {
   const store = load(); const c = creds(); const both = !flag("--ios") && !flag("--android"); const withShots = fs.existsSync(shotsDir);
-  let pending = 0, failed = 0;
+  let pending = 0, failed = 0, checked = 0, unsent = 0;   // unsent: text that differs and cannot go to a live version
   const show = (name, version, ops, extra = []) => {
     console.log(`\n${name}: ${version}`);
     for (const o of ops) { console.log(`  ${yel(o.code.padEnd(8))} ${o.what}`); if (flag("-v")) for (const d of o.details || []) console.log(`           ${d}`); }
     for (const s of extra) console.log(`  ${s}`);
-    if (!ops.length) console.log(`  ${grn("matches store.json")}`);
-    pending += ops.length;
+    if (!ops.length && !extra.length) console.log(`  ${grn("matches store.json")}`);
+    pending += ops.length; checked++;
   };
   const apply = async (client, ops) => { for (const o of ops) { try { await o.run(client); console.log(`  ${grn("done")}  ${o.code} ${o.what}`); } catch (e) { failed++; console.log(`  ${red("fail")}  ${o.code} ${o.what}: ${e.message}`); } } };
   if (both || flag("--ios")) {
@@ -46,7 +46,9 @@ async function sync(write) {
       else if (plan.refused) { console.log(`\nios: ${live.version}\n  ${red("refused")}: ${plan.refused}`); failed += write ? 1 : 0; }
       else {
         const ops = [...plan.ops, ...(withShots ? await planAscShots(client, store, live, shotsDir) : [])];
-        show("ios", live.version, ops, plan.skipped.map(s => `skipped ${s} (not editable on a live version)`));
+        unsent = plan.skipped.length;
+        show("ios", live.version, ops, [...plan.skipped.map(s => `skipped ${s} (not editable on a live version)`),
+          ...(withShots && !shotsEditable(live) ? ["screenshots not compared (not editable on a live version)"] : [])]);
         if (write && ops.length) await apply(client, ops);
       }
     }
@@ -69,7 +71,10 @@ async function sync(write) {
     }
   }
   if (!write && pending) console.log(`\n${pending} change(s). Apply with: listing-kit push --yes`);
-  return failed ? 1 : (!write && pending ? 1 : 0);
+  if (failed) return 1;
+  if (!checked) { console.log(red(`\nnothing was ${write ? "pushed" : "compared"}: no store was read.`)); return 2; }
+  if (write && !pending && unsent) { console.log(red("\nnothing was pushed: what differs needs a new version.")); return 2; }
+  return !write && (pending || unsent) ? 1 : 0;
 }
 
 if (cmd === "check") {
@@ -86,7 +91,7 @@ if (cmd === "check") {
   if (found.length) { console.log(red(`check found ${found.length} error(s); run listing-kit check. Nothing was pushed.`)); process.exit(1); }
   process.exit(await sync(true));
 } else if (cmd === "shots") {
-  const r = await shots(process.cwd(), { only: opt("--size", null), out: shotsDir });
+  const r = await shots(process.cwd(), { only: opt("--size", null), out: shotsDir }).catch(e => { console.error(red(e.message)); process.exit(2); });
   console.log(`${r.n} screenshots in ${path.join(shotsDir)}`); if (r.errors.length) console.log(red("page errors:\n  " + r.errors.join("\n  ")));
   process.exit(r.errors.length ? 1 : 0);
 } else {

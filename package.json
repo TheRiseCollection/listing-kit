@@ -1,6 +1,6 @@
 {
   "name": "listing-kit",
-  "version": "0.2.1",
+  "version": "0.4.0",
   "description": "One store.json for App Store and Google Play listings, checked before the stores see it.",
   "type": "module",
   "bin": {
@@ -11,6 +11,7 @@
     "rules.mjs",
     "stores.mjs",
     "shots.mjs",
+    "CHANGELOG.md",
     "README.md",
     "LICENSE"
   ],

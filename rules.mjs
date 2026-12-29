@@ -20,10 +20,13 @@ export const SHOT_SIZES = {
 };
 export const ASC_SHOT_TYPES = { "ios-6.9": "APP_IPHONE_67", "ios-6.5": "APP_IPHONE_65", "ios-ipad-13": "APP_IPAD_PRO_3GEN_129", "ios-duo": "APP_IPHONE_DUO" };
 export const PLAY_SHOT_TYPES = { "play-phone": "phoneScreenshots", "play-7in": "sevenInchScreenshots", "play-10in": "tenInchScreenshots" };
-const MAX_SHOTS = { ios: 10, play: 8 };
+export const MAX_SHOTS = { ios: 10, play: 8 };
 
 /** A locale's value for one store: `overrides.<store>.<field>` wins, e.g. a longer Play description. */
 export const field = (loc, store, f) => loc.overrides?.[store]?.[f] ?? loc[f] ?? "";
+
+/** False when store.json does not mention the field at all: push then leaves the store's text alone. "" clears it. */
+export const hasField = (loc, store, f) => (loc.overrides?.[store]?.[f] ?? loc[f]) != null;
 
 /** PNG width/height from the IHDR chunk; no image library needed. */
 export function pngSize(file) {
