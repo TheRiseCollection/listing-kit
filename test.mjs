@@ -33,16 +33,16 @@ assert.deepEqual(errs(two("Game: Zeitfahren")), []);
 assert.deepEqual(errs(two("Other App")), ['asc:de-DE name "Other App" does not start with the brand "Game"', 'play:de-DE name "Other App" does not start with the brand "Game"']);
 assert.match(errs(two("Game: Zeitfahren", { brand: "Gamer" })).join(), /asc:en-US name "Game: Time Attack" does not start with the brand "Gamer"/);   // "brand" wins
 assert.match(errs(loc({ overrides: { play: { name: "Other" } } })).join(), /play:en-US name "Other" does not start/);   // overrides too
-// Play shots past 2:1 are an error, not a warning: Kessler Sky's 1080x2340 phone shots (12-08-2026). 1080x1920 and 2:1 exactly pass.
+// Play shots past 2.3:1 are an error, not a warning. 1080x1920, a phone's own 1080x2340 and 2.3:1 exactly pass.
 const shotsAt = (dir, [w, h]) => {   // a 24-byte PNG header is all pngSize reads
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lk-")); fs.mkdirSync(path.join(root, dir));
   const b = Buffer.alloc(24); b.write("\x89PNG", 0, "latin1"); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20);
   fs.writeFileSync(path.join(root, dir, "1-title.png"), b); return root;
 };
-assert.match(errs(ok, { shotsDir: shotsAt("play-phone", [1080, 2340]) }).join(), /shots:play-phone\/1-title.png 1080x2340 is past Play's 2:1 ratio limit/);
-assert.match(errs(ok, { shotsDir: shotsAt("play-7in", [2340, 1080]) }).join(), /2340x1080 is past Play's 2:1/);   // landscape too, every play size
+assert.match(errs(ok, { shotsDir: shotsAt("play-phone", [1000, 2301]) }).join(), /shots:play-phone\/1-title.png 1000x2301 is past Play's 2.3:1 ratio limit/);
+assert.match(errs(ok, { shotsDir: shotsAt("play-7in", [2500, 1080]) }).join(), /2500x1080 is past Play's 2.3:1/);   // landscape too, every play size
 assert.deepEqual(check(ok, { shotsDir: shotsAt("play-phone", [1080, 1920]) }), []);
-assert.deepEqual(errs(ok, { shotsDir: shotsAt("play-10in", [1000, 2000]) }), []);
+for (const size of [[1080, 2340], [1000, 2300]]) assert.deepEqual(errs(ok, { shotsDir: shotsAt("play-10in", size) }), []);
 // a file that is not a numbered shot fails, wherever it sits: KOR's share-card.png landed in a size folder (12-08-2026)
 const stray = shotsAt("ios-6.9", [1320, 2868]); fs.copyFileSync(path.join(stray, "ios-6.9", "1-title.png"), path.join(stray, "ios-6.9", "share-card.png"));
 fs.writeFileSync(path.join(stray, "ios-6.9", ".DS_Store"), "");
@@ -208,6 +208,8 @@ import { creds, asc, play, readAsc, planAscShots, readPlay, planPlayShots } from
   const cli = (args) => { try { return { code: 0, out: exec("node", [path.join(path.dirname(new URL(import.meta.url).pathname), "cli.mjs"), ...args], { cwd: app, encoding: "utf8", env: { PATH: process.env.PATH, HOME: app } }) }; } catch (e) { return { code: e.status, out: `${e.stdout}${e.stderr}` }; } };
   assert.deepEqual([cli([]).code, cli(["nope"]).code], [0, 2]);
   assert.match(cli([]).out, /usage: listing-kit check/);
+  for (const f of ["--help", "-h"]) { assert.equal(cli([f]).code, 0); assert.match(cli([f]).out, /usage: listing-kit check/); }
+  assert.equal(cli(["--version"]).out.trim(), JSON.parse(fs.readFileSync(new URL("package.json", import.meta.url), "utf8")).version);
   assert.match(cli(["check"]).out, /no store.json/); assert.equal(cli(["check"]).code, 2);
   fs.writeFileSync(path.join(app, "store.json"), JSON.stringify(ok));
   assert.deepEqual([cli(["check"]).code, /ready\./.test(cli(["check"]).out)], [0, true]);

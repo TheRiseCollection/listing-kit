@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 (12-29-2026)
+- Fixed: `listing-kit --help` exits with code 0, not 2.
+- Added: `listing-kit --version`.
+- Changed: a Play screenshot may be up to 2.3 times as long as it is wide, Google's current limit. It was 2.
+
 ## 0.4.0 (12-28-2026)
 - Changed: `diff` and `push` exit 2 when no store was read (no credentials, or no app id), and `push` exits 2 when all that differs needs a new version. Both used to exit 0.
 - Changed: on a live version, text that differs and cannot be sent makes `diff` exit 1 and is no longer reported as "matches store.json". Screenshots are said to be not compared.

@@ -84,8 +84,8 @@ export function check(store, { update = false, shotsDir = null } = {}) {
         const [w, h] = s, lo = Math.min(w, h), hi = Math.max(w, h);
         if (ios && !SHOT_SIZES[dir].some(([a, b]) => a === lo && b === hi)) err(`${where}/${f}`, `${w}x${h} is not an accepted size (${SHOT_SIZES[dir].map(p => p.join("x")).join(", ")})`);
         if (!ios && (lo < 320 || hi > 3840)) err(`${where}/${f}`, `${w}x${h}: Play needs both sides between 320 and 3840`);
-        // Play caps the long side at twice the short one. RISE renders phone shots 9:16 at 1080x1920 (padded, never cropped).
-        else if (!ios && hi > 2 * lo) err(`${where}/${f}`, `${w}x${h} is past Play's 2:1 ratio limit; pad to 1080x1920`);
+        // Play caps the long side at 2.3 times the short one. RISE renders phone shots 9:16 at 1080x1920 (padded, never cropped).
+        else if (!ios && hi > 2.3 * lo) err(`${where}/${f}`, `${w}x${h} is past Play's 2.3:1 ratio limit; pad to 1080x1920`);
       }
     }
   }

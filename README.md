@@ -68,7 +68,7 @@ A field you leave out is left as it is in the store; set it to `""` to clear it.
 - locale codes each store accepts, and no code listed twice
 - https support and privacy URLs
 - `whats_new` in every App Store locale when `--update` is set
-- screenshot pixel sizes and counts per folder (a Play shot past 2:1 is an error)
+- screenshot pixel sizes and counts per folder (a Play shot past 2.3:1 is an error)
 
 Warnings flag what the stores tolerate but you probably don't want.
 
