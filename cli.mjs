@@ -15,6 +15,7 @@ const argv = process.argv.slice(2); const cmd = argv[0];
 const flag = (f) => argv.includes(f); const opt = (f, d) => (argv.includes(f) ? argv[argv.indexOf(f) + 1] : d);
 const file = opt("--file", "store.json"); const shotsDir = opt("--shots", "store/shots");
 const tty = process.stdout.isTTY; const paint = (n) => (s) => (tty ? `\x1b[${n}m${s}\x1b[0m` : s);
+if (cmd === "--version" || cmd === "-v") { console.log(JSON.parse(fs.readFileSync(new URL("package.json", import.meta.url), "utf8")).version); process.exit(0); }
 const red = paint(31), yel = paint(33), grn = paint(32);
 // A retired app (its folder has .preflight-archived, e.g. Fathom Dive) has no live listing: no shots, checks or pushes.
 if (cmd && [".", path.dirname(file)].some(d => fs.existsSync(path.join(d, ".preflight-archived")))) {
@@ -96,5 +97,5 @@ if (cmd === "check") {
   process.exit(r.errors.length ? 1 : 0);
 } else {
   console.log("usage: listing-kit check [--update] | diff [--ios|--android] | push [--ios|--android] --yes | shots [--size name]\n       options: --file store.json  --shots store/shots");
-  process.exit(cmd ? 2 : 0);
+  process.exit(!cmd || cmd === "--help" || cmd === "-h" ? 0 : 2);
 }
